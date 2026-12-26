@@ -1,0 +1,93 @@
+Question,Answer,SQL_Query
+Q1,"[{""delivered_orders"":316981}]","SELECT COUNT(*) AS delivered_orders
+        FROM orders"
+Q2,"[{""city"":""Bengaluru"",""net_gmv"":32123771.7399999984},{""city"":""Mumbai"",""net_gmv"":29164027.4899999984},{""city"":""Gurugram"",""net_gmv"":17017372.6600000001},{""city"":""Hyderabad"",""net_gmv"":16815852.5199999996}]","SELECT city,
+            ROUND(SUM(net_gmv), 2) AS net_gmv
+        FROM launch
+        GROUP BY city
+        ORDER BY net_gmv DESC"
+Q3,"[{""night_share"":16.89}]","SELECT ROUND(
+            100.0 * COUNT(*) FILTER (
+                WHERE hour_band = 'Night'
+            ) / COUNT(*), 2
+        ) AS night_share
+        FROM launch"
+Q4,"[{""hour_band"":""Day"",""aov"":575.3},{""hour_band"":""Night"",""aov"":475.08}]","SELECT hour_band,
+            ROUND(AVG(gmv), 2) AS aov
+        FROM launch
+        GROUP BY hour_band"
+Q5,"[{""hour_band"":""Day"",""on_time_percentage"":66.58},{""hour_band"":""Night"",""on_time_percentage"":80.31}]","SELECT hour_band,
+            ROUND(
+                AVG(CAST(on_time AS INTEGER)) * 100,
+                2
+            ) AS on_time_percentage
+        FROM launch
+        GROUP BY hour_band"
+Q6,"[{""hour_band"":""Day"",""margin_per_order"":97.17},{""hour_band"":""Night"",""margin_per_order"":-21.52}]","SELECT hour_band,
+            ROUND(
+                SUM(net_revenue - rider_cost
+                    - packaging_cost - store_cost)
+                / SUM(order_count), 2
+            ) AS margin_per_order
+        FROM margin
+        GROUP BY hour_band"
+Q7,"[{""city"":""Hyderabad"",""margin_per_order"":-52.14}]","SELECT city,
+            ROUND(
+                (net_revenue - rider_cost
+                 - packaging_cost - store_cost)
+                / order_count, 2
+            ) AS margin_per_order
+        FROM margin
+        WHERE hour_band = 'Night'
+        ORDER BY margin_per_order
+        LIMIT 1"
+Q8,"[{""repeat_rate"":85.72}]","WITH repeat_users AS (
+            SELECT customer_id, COUNT(*) AS order_count
+            FROM launch
+            WHERE hour_band = 'Night'
+            GROUP BY customer_id
+        )
+        SELECT ROUND(
+            AVG(CASE WHEN order_count >= 2
+                THEN 100.0 ELSE 0 END), 2
+        ) AS repeat_rate
+        FROM repeat_users"
+Q9,"[{""hour_band"":""Night"",""refund_rate"":2.72},{""hour_band"":""Day"",""refund_rate"":1.81}]","SELECT hour_band,
+            ROUND(
+                SUM(refund_amount) * 100.0 / SUM(gmv),
+                2
+            ) AS refund_rate
+        FROM launch
+        GROUP BY hour_band"
+Q10,"[{""duplicates_removed"":3702}]","SELECT COUNT(*) - COUNT(DISTINCT order_id)
+            AS duplicates_removed
+        FROM raw_orders"
+Q11,"[{""utc_rows"":102224}]","SELECT COUNT(*) AS utc_rows
+        FROM raw_orders
+        WHERE created_at LIKE '%Z'"
+Q12,"[{""free_delivery"":0.7467,""control"":0.6501,""lift_percentage"":14.85}]","WITH frequencies AS (
+            SELECT a.experiment_group,
+                COUNT(l.order_id) * 1.0 /
+                COUNT(DISTINCT a.customer_id) AS frequency
+            FROM assignment a
+            LEFT JOIN launch l
+                ON a.customer_id = l.customer_id
+                AND l.hour_band = 'Night'
+            GROUP BY a.experiment_group
+        )
+        SELECT
+            ROUND(MAX(CASE WHEN experiment_group =
+                'free_delivery' THEN frequency END), 4)
+                AS free_delivery,
+
+            ROUND(MAX(CASE WHEN experiment_group =
+                'control' THEN frequency END), 4)
+                AS control,
+
+            ROUND(100.0 * (
+                MAX(CASE WHEN experiment_group =
+                    'free_delivery' THEN frequency END) /
+                MAX(CASE WHEN experiment_group =
+                    'control' THEN frequency END) - 1
+            ), 2) AS lift_percentage
+        FROM frequencies"
